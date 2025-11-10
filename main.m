@@ -159,8 +159,54 @@ else
 end
 fprintf('\n');
 
+%% ==================== 步骤4.5：高级噪声分析（系统性偏差识别） ====================
+fprintf('【步骤4.5/6】高级噪声分析 - 识别系统性偏差与随机噪声...\n\n');
+
+% 提取对应的深度和浓度数据
+optimal_x_grid = L_curve_data(corner_idx).x_grid;
+optimal_C_denoised = L_curve_data(corner_idx).C_denoised;
+
+% 提取原始实验数据点对应的深度和浓度
+x_data_all = [];
+y_data_all = [];
+for i = 1:length(dataset_indices)
+    ds_idx = dataset_indices(i);
+    x_data_all = [x_data_all; dataset(ds_idx).depths(:)];
+    y_data_all = [y_data_all; dataset(ds_idx).exp_values(:)];
+end
+
+% 执行高级噪声分析
+advanced_noise_results = advanced_noise_analysis(optimal_residuals, x_data_all, y_data_all, struct('name', 'All_Datasets'));
+
+% 生成高级噪声分析可视化
+fprintf('  生成高级噪声分析可视化...');
+plot_advanced_noise_analysis(advanced_noise_results, optimal_residuals, x_data_all, y_data_all, 'All_Datasets');
+fprintf(' ✓\n');
+
+% 打印关键发现
+fprintf('\n  【关键发现】\n');
+if advanced_noise_results.diagnosis.has_systematic_bias
+    fprintf('  ⚠️  检测到系统性偏差！\n');
+    fprintf('  偏差来源: %s\n', strjoin(advanced_noise_results.diagnosis.bias_sources, ', '));
+    fprintf('  系统性标准差: %.4f (%.2f%%)\n', ...
+            advanced_noise_results.decomposition.systematic_std, ...
+            advanced_noise_results.decomposition.systematic_percentage);
+else
+    fprintf('  ✓ 未检测到显著系统性偏差\n');
+end
+
+fprintf('  随机噪声标准差: %.4f (%.2f%%)\n', ...
+        advanced_noise_results.decomposition.random_std, ...
+        advanced_noise_results.decomposition.random_percentage);
+
+if isfield(advanced_noise_results.decomposition, 'snr_db')
+    fprintf('  信噪比 (SNR): %.2f dB\n', advanced_noise_results.decomposition.snr_db);
+end
+
+fprintf('\n');
+
 %% ==================== 步骤5：可视化（仅输出最终去噪对比） ====================
-fprintf('【步骤5/5】生成最终去噪对比图...\n');
+fprintf('【步骤5/6】生成最终去噪对比图...\n');
 
 % 创建输出目录
 output_dir = './denoise_results';
@@ -176,8 +222,8 @@ fprintf(' ✓\n');
 
 fprintf('  图表生成完成！\n');
 
-%% ==================== 额外：分工艺统计 ====================
-fprintf('\n【额外分析】分工艺噪声估计...\n');
+%% ==================== 步骤6：分工艺统计 ====================
+fprintf('\n【步骤6/6】分工艺噪声估计...\n');
 
 % 提取每个数据集的去噪结果
 optimal_result = L_curve_data(corner_idx);
@@ -255,13 +301,15 @@ fprintf('\n');
 fprintf('生成文件：\n');
 fprintf('  %s/\n', output_dir);
 fprintf('    ├─ final_denoise_comparison.png (3×5布局)\n');
+fprintf('    ├─ advanced_noise_analysis_All_Datasets.png (噪声分析)\n');
 fprintf('    └─ denoise_results.mat\n');
 fprintf('\n');
 
 %% ==================== 保存结果 ====================
 save(fullfile(output_dir, 'denoise_results.mat'), ...
     'L_curve_data', 'corner_idx', 'optimal_ratio', 'final_noise_estimate', ...
-    'noise_confidence_interval', 'dataset_indices', 'alpha_beta_ratios', 'dataset');
+    'noise_confidence_interval', 'dataset_indices', 'alpha_beta_ratios', 'dataset', ...
+    'advanced_noise_results');
 fprintf('✓ 结果已保存到: %s/denoise_results.mat\n\n', output_dir);
 
 fprintf('========================================================\n');
